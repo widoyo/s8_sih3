@@ -44,7 +44,7 @@
 		tma: true,
 		curahHujan: true,
 		bmkgWarning: true,
-		bendungan: true,
+		cctv: true,
 		catEsdm: false,
 		ws: true
 	});
@@ -157,23 +157,24 @@
 		return popup;
 	}
 
+	function toggleDropdown(name: 'type' | 'river' | 'das') {
+		activeDropdown = activeDropdown === name ? null : name;
+	}
+
 	onMount(() => {
 		let L: any;
-		const closeDropdownOnOutsideClick = (event: PointerEvent) => {
-			const target = event.target;
-			const clickedDropdown =
-				target instanceof Element
-					? target.closest<HTMLElement>('[data-map-dropdown]')?.dataset.mapDropdown
-					: undefined;
-			if (clickedDropdown === activeDropdown) return;
 
-			activeDropdown = null;
-			const focusedElement = document.activeElement;
-			if (focusedElement instanceof HTMLElement && focusedElement.closest('[data-map-dropdown]')) {
-				focusedElement.blur();
+		// Gunakan 'click' (bukan 'pointerdown') dan hanya tutup jika klik benar-benar di luar area dropdown
+		const closeDropdownOnOutsideClick = (event: MouseEvent) => {
+			if (!activeDropdown) return;
+			const target = event.target;
+			if (target instanceof Element && target.closest('[data-map-dropdown]')) {
+				return;
 			}
+			activeDropdown = null;
 		};
-		document.addEventListener('pointerdown', closeDropdownOnOutsideClick);
+
+		document.addEventListener('click', closeDropdownOnOutsideClick);
 
 		async function initMap() {
 			try {
@@ -212,6 +213,7 @@
 						catEsdm: L.layerGroup(),
 						ws: L.layerGroup()
 					};
+
 					// Fetch Live Stations from ATAB API endpoint
 					try {
 						const res = await fetch('/api/hidrologi/stations');
@@ -384,7 +386,7 @@
 		initMap();
 
 		return () => {
-			document.removeEventListener('pointerdown', closeDropdownOnOutsideClick);
+			document.removeEventListener('click', closeDropdownOnOutsideClick);
 			if (mapInstance) {
 				mapInstance.remove();
 			}
@@ -394,7 +396,6 @@
 	// 3. Svelte 5 Effect untuk reaktivitas filter layer
 	$effect(() => {
 		if (!mapInstance) return;
-		// Toggle Layer berdasarkan nilai boolean di overlayFilters
 		Object.entries(overlayFilters).forEach(([key, isEnabled]) => {
 			const layerGroup = layers[key];
 			if (!layerGroup) return;
@@ -444,18 +445,17 @@
 	});
 </script>
 
-<div
-	class="relative w-full overflow-hidden rounded-2xl border border-base-300 bg-base-200 shadow-md"
->
+<!-- Hilangkan overflow-hidden pada container luar agar hit-testing dropdown di Safari tidak terpotong -->
+<div class="relative w-full rounded-2xl border border-base-300 bg-base-200 shadow-md">
 	<!-- Top Overlay Bar: Filter Layer Controls -->
 	{#if showFilters}
 		<div
-			class="absolute top-3 right-3 left-3 z-[400] flex flex-wrap items-center justify-end gap-2 rounded-xl border border-base-200 bg-base-100/90 p-2.5 text-xs shadow-sm backdrop-blur-md"
+			class="absolute top-3 right-3 left-3 z-[1000] flex flex-wrap items-center justify-end gap-2 rounded-xl border border-base-200 bg-base-100/95 p-2.5 text-xs shadow-sm"
 		>
 			<div class="flex items-center gap-2 font-bold text-base-content">
 				<svg
 					xmlns="http://www.w3.org/2000/svg"
-					class="h-4 w-4 text-primary"
+					class="pointer-events-none h-4 w-4 text-primary"
 					fill="none"
 					viewBox="0 0 24 24"
 					stroke="currentColor"
@@ -470,20 +470,18 @@
 				<span>Layer Filter Overlay:</span>
 			</div>
 
-			<div class="dropdown dropdown-end" data-map-dropdown="type">
+			<!-- Dropdown Tipe Pos (Pure Svelte State + Tailwind Positioning, tanpa class DaisyUI dropdown) -->
+			<div class="relative" data-map-dropdown="type">
 				<button
 					type="button"
-					class="btn gap-2 bg-base-100 text-base-content btn-sm"
+					class="btn cursor-pointer gap-2 bg-base-100 text-base-content btn-sm"
 					aria-expanded={activeDropdown === 'type'}
-					onclick={(event) => {
-						activeDropdown = activeDropdown === 'type' ? null : 'type';
-						if (activeDropdown === null) event.currentTarget.blur();
-					}}
+					onclick={() => toggleDropdown('type')}
 				>
-					Tipe Pos
+					<span>Tipe Pos</span>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
-						class="h-4 w-4"
+						class="pointer-events-none h-4 w-4"
 						fill="none"
 						viewBox="0 0 24 24"
 						stroke="currentColor"
@@ -496,11 +494,12 @@
 						/>
 					</svg>
 				</button>
+
 				{#if activeDropdown === 'type'}
 					<div
 						role="group"
 						aria-label="Filter layer peta"
-						class="dropdown-content z-[500] mt-2 flex w-64 flex-col gap-1 rounded-xl border border-base-200 bg-base-100 p-2 text-base-content shadow-xl"
+						class="absolute right-0 z-[1010] mt-2 flex w-64 flex-col gap-1 rounded-xl border border-base-200 bg-base-100 p-2 text-base-content shadow-xl"
 					>
 						<label
 							class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-base-200"
@@ -537,7 +536,7 @@
 						>
 							<input
 								type="checkbox"
-								bind:checked={overlayFilters.bendungan}
+								bind:checked={overlayFilters.cctv}
 								class="checkbox checkbox-xs checkbox-accent"
 							/>
 							<span class="font-medium">CCTV ({stationCount.cctv || 1})</span>
@@ -546,21 +545,19 @@
 				{/if}
 			</div>
 
-			<div class="dropdown dropdown-end" data-map-dropdown="river">
+			<!-- Dropdown Sungai -->
+			<div class="relative" data-map-dropdown="river">
 				<button
 					type="button"
-					class="btn gap-2 bg-base-100 text-base-content btn-sm"
+					class="btn cursor-pointer gap-2 bg-base-100 text-base-content btn-sm"
 					disabled={riverNames.length === 0}
 					aria-expanded={activeDropdown === 'river'}
-					onclick={(event) => {
-						activeDropdown = activeDropdown === 'river' ? null : 'river';
-						if (activeDropdown === null) event.currentTarget.blur();
-					}}
+					onclick={() => toggleDropdown('river')}
 				>
 					<span class="max-w-40 truncate">{selectedRiver || `Sungai (${riverNames.length})`}</span>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
-						class="h-4 w-4"
+						class="pointer-events-none h-4 w-4"
 						fill="none"
 						viewBox="0 0 24 24"
 						stroke="currentColor"
@@ -573,19 +570,19 @@
 						/>
 					</svg>
 				</button>
+
 				{#if activeDropdown === 'river'}
 					<div
 						role="group"
 						aria-label="Pilih sungai"
-						class="dropdown-content z-[500] mt-2 flex max-h-64 w-64 flex-col gap-1 overflow-y-auto rounded-xl border border-base-200 bg-base-100 p-2 text-base-content shadow-xl"
+						class="absolute right-0 z-[1010] mt-2 flex max-h-64 w-64 flex-col gap-1 overflow-y-auto rounded-xl border border-base-200 bg-base-100 p-2 text-base-content shadow-xl"
 					>
 						<button
 							type="button"
-							class="w-full rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
-							onclick={(event) => {
+							class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
+							onclick={() => {
 								selectedRiver = '';
 								activeDropdown = null;
-								event.currentTarget.blur();
 							}}
 						>
 							Semua Sungai ({riverNames.length})
@@ -593,11 +590,10 @@
 						{#each riverNames as riverName (riverName)}
 							<button
 								type="button"
-								class="w-full rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
-								onclick={(event) => {
+								class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
+								onclick={() => {
 									selectedRiver = riverName;
 									activeDropdown = null;
-									event.currentTarget.blur();
 								}}
 							>
 								{riverName}
@@ -607,23 +603,21 @@
 				{/if}
 			</div>
 
-			<div class="dropdown dropdown-end" data-map-dropdown="das">
+			<!-- Dropdown DAS -->
+			<div class="relative" data-map-dropdown="das">
 				<button
 					type="button"
-					class="btn gap-2 bg-base-100 text-base-content btn-sm"
+					class="btn cursor-pointer gap-2 bg-base-100 text-base-content btn-sm"
 					disabled={dasNames.length === 0}
 					aria-expanded={activeDropdown === 'das'}
-					onclick={(event) => {
-						activeDropdown = activeDropdown === 'das' ? null : 'das';
-						if (activeDropdown === null) event.currentTarget.blur();
-					}}
+					onclick={() => toggleDropdown('das')}
 				>
 					<span class="max-w-40 truncate">
 						{selectedDas || `DAS (${dasCount})`}
 					</span>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
-						class="h-4 w-4"
+						class="pointer-events-none h-4 w-4"
 						fill="none"
 						viewBox="0 0 24 24"
 						stroke="currentColor"
@@ -636,19 +630,19 @@
 						/>
 					</svg>
 				</button>
+
 				{#if activeDropdown === 'das'}
 					<div
 						role="group"
 						aria-label="Pilih DAS"
-						class="dropdown-content z-[500] mt-2 flex max-h-64 w-64 flex-col gap-1 overflow-y-auto rounded-xl border border-base-200 bg-base-100 p-2 text-base-content shadow-xl"
+						class="absolute right-0 z-[1010] mt-2 flex max-h-64 w-64 flex-col gap-1 overflow-y-auto rounded-xl border border-base-200 bg-base-100 p-2 text-base-content shadow-xl"
 					>
 						<button
 							type="button"
-							class="w-full rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
-							onclick={(event) => {
+							class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
+							onclick={() => {
 								selectedDas = '';
 								activeDropdown = null;
-								event.currentTarget.blur();
 							}}
 						>
 							Semua DAS ({dasCount})
@@ -656,11 +650,10 @@
 						{#each dasNames as dasName (dasName)}
 							<button
 								type="button"
-								class="w-full rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
-								onclick={(event) => {
+								class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
+								onclick={() => {
 									selectedDas = dasName;
 									activeDropdown = null;
-									event.currentTarget.blur();
 								}}
 							>
 								{dasName}
@@ -672,8 +665,8 @@
 		</div>
 	{/if}
 
-	<!-- Map Canvas Element -->
-	<div bind:this={mapElement} style="height: {height};" class="z-10 w-full">
+	<!-- Map Canvas Element: rounded-2xl & overflow-hidden dipindahkan ke sini -->
+	<div bind:this={mapElement} style="height: {height};" class="z-10 w-full overflow-hidden rounded-2xl">
 		{#if !isMapLoaded}
 			<div class="flex h-full w-full flex-col items-center justify-center gap-3 bg-base-200">
 				<span class="loading loading-md loading-spinner text-primary"></span>
