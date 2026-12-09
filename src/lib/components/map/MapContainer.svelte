@@ -22,9 +22,11 @@
 
 	let { height = '500px', showFilters = true }: Props = $props();
 
+	let containerElement = $state<HTMLElement | null>(null);
 	let mapElement = $state<HTMLElement | null>(null);
 	let mapInstance = $state<any>(null);
 	let isMapLoaded = $state(false);
+	let isMapActive = $state(false);
 	let stations = $state<MapStation[]>([]);
 	let stationCount = $state({ awlr: 0, arr: 0, aws: 0, cctv: 0 });
 	let riverNames = $state<string[]>([]);
@@ -161,20 +163,51 @@
 		activeDropdown = activeDropdown === name ? null : name;
 	}
 
+	function activateMap() {
+		if (!mapInstance || isMapActive) return;
+		isMapActive = true;
+		mapInstance.scrollWheelZoom?.enable();
+		mapInstance.dragging?.enable();
+		mapInstance.touchZoom?.enable();
+		if (mapElement) {
+			mapElement.style.cursor = 'grab';
+		}
+	}
+
+	function deactivateMap() {
+		if (!mapInstance) return;
+		isMapActive = false;
+		mapInstance.scrollWheelZoom?.disable();
+		mapInstance.dragging?.disable();
+		mapInstance.touchZoom?.disable();
+		if (mapElement) {
+			mapElement.style.cursor = 'pointer';
+		}
+	}
+
 	onMount(() => {
 		let L: any;
 
-		// Gunakan 'click' (bukan 'pointerdown') dan hanya tutup jika klik benar-benar di luar area dropdown
-		const closeDropdownOnOutsideClick = (event: MouseEvent) => {
-			if (!activeDropdown) return;
-			const target = event.target;
-			if (target instanceof Element && target.closest('[data-map-dropdown]')) {
-				return;
+		const handleDocumentClick = (event: MouseEvent) => {
+			const path = event.composedPath();
+
+			// 1. Tutup dropdown jika klik di luar elemen dropdown
+			if (activeDropdown) {
+				const isInsideDropdown = path.some(
+					(node) => node instanceof Element && node.hasAttribute('data-map-dropdown')
+				);
+				if (!isInsideDropdown) {
+					activeDropdown = null;
+				}
 			}
-			activeDropdown = null;
+
+			// 2. Kunci kembali interaksi peta jika klik di luar kontainer peta
+			if (isMapActive && containerElement && !path.includes(containerElement)) {
+				deactivateMap();
+			}
 		};
 
-		document.addEventListener('click', closeDropdownOnOutsideClick);
+		document.addEventListener('click', handleDocumentClick);
 
 		async function initMap() {
 			try {
@@ -192,9 +225,16 @@
 					const defaultLat = -3.457;
 					const defaultLng = 104.128;
 
+					// Inisialisasi normal terlebih dahulu agar seluruh handler Leaflet terpasang utuh
 					mapInstance = L.map(mapElement, {
 						zoomControl: false
 					}).setView([defaultLat, defaultLng], 7);
+
+					// Langsung kunci interaksi awal sampai user mengklik peta
+					deactivateMap();
+
+					// Aktifkan peta saat user mengklik langsung di badan peta
+					mapInstance.on('click', activateMap);
 
 					// OpenStreetMap Basemap
 					L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -386,8 +426,9 @@
 		initMap();
 
 		return () => {
-			document.removeEventListener('click', closeDropdownOnOutsideClick);
+			document.removeEventListener('click', handleDocumentClick);
 			if (mapInstance) {
+				mapInstance.off('click', activateMap);
 				mapInstance.remove();
 			}
 		};
@@ -445,8 +486,13 @@
 	});
 </script>
 
-<!-- Hilangkan overflow-hidden pada container luar agar hit-testing dropdown di Safari tidak terpotong -->
-<div class="relative w-full rounded-2xl border border-base-300 bg-base-200 shadow-md">
+<div
+	bind:this={containerElement}
+	onmouseleave={deactivateMap}
+	role="region"
+	aria-label="Peta Geospasial SIH3"
+	class="relative w-full rounded-2xl border border-base-300 bg-base-200 shadow-md"
+>
 	<!-- Top Overlay Bar: Filter Layer Controls -->
 	{#if showFilters}
 		<div
@@ -470,7 +516,7 @@
 				<span>Layer Filter Overlay:</span>
 			</div>
 
-			<!-- Dropdown Tipe Pos (Pure Svelte State + Tailwind Positioning, tanpa class DaisyUI dropdown) -->
+			<!-- Dropdown Tipe Pos -->
 			<div class="relative" data-map-dropdown="type">
 				<button
 					type="button"
@@ -665,8 +711,54 @@
 		</div>
 	{/if}
 
-	<!-- Map Canvas Element: rounded-2xl & overflow-hidden dipindahkan ke sini -->
-	<div bind:this={mapElement} style="height: {height};" class="z-10 w-full overflow-hidden rounded-2xl">
+	<!-- Indikator & Kontrol Interaksi Peta (Click-to-Interact) -->
+	{#if isMapLoaded}
+		{#if !isMapActive}
+			<div
+				class="pointer-events-none absolute inset-x-0 bottom-5 z-[900] flex justify-center px-4"
+			>
+				<button
+					type="button"
+					onclick={activateMap}
+					class="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-full border border-base-300 bg-base-100/95 px-4 py-2 text-xs font-semibold text-base-content shadow-lg transition hover:scale-105 hover:bg-base-100"
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						class="h-4 w-4 text-primary"
+						fill="none"
+						viewBox="0 0 24 24"
+						stroke="currentColor"
+					>
+						<path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							stroke-width="2"
+							d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"
+						/>
+					</svg>
+					<span>Klik peta untuk mengaktifkan zoom & geser</span>
+				</button>
+			</div>
+		{:else}
+			<div class="absolute bottom-5 left-3 z-[900]">
+				<button
+					type="button"
+					onclick={deactivateMap}
+					class="btn gap-1.5 rounded-full border border-base-300 bg-base-100/95 text-xs text-base-content shadow-md btn-xs hover:bg-base-200"
+				>
+					<span>🔒 Kunci Peta</span>
+				</button>
+			</div>
+		{/if}
+	{/if}
+
+	<!-- Map Canvas Element: class harus statis agar class .leaflet-container milik Leaflet tidak tertimpa -->
+	<div
+		bind:this={mapElement}
+		aria-label="Area kanvas peta interaktif"
+		style="height: {height};"
+		class="z-10 w-full overflow-hidden rounded-2xl"
+	>
 		{#if !isMapLoaded}
 			<div class="flex h-full w-full flex-col items-center justify-center gap-3 bg-base-200">
 				<span class="loading loading-md loading-spinner text-primary"></span>
