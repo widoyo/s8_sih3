@@ -1,176 +1,309 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import {
+		House, Wind, Waves, Droplets, Menu, X, Building2, Boxes,
+		Info, Contact, Siren, User, ChevronDown, Database,
+		LayoutDashboard, UserCircle, LogOut
+	} from '@lucide/svelte';
+
+	interface NavUser {
+		name?: string | null;
+		username?: string | null;
+		role?: string | null;
+	}
 
 	interface Props {
-		onToggleSidebar?: () => void;
-		activeTheme?: string;
+		peringatanCuacaAktif?: { teks: string; waktuPeringatan: string | Date } | null;
+		user?: NavUser | null;
 	}
 
-	let { onToggleSidebar, activeTheme = $bindable('emerald') }: Props = $props();
+	let { peringatanCuacaAktif = null, user = null }: Props = $props();
 
-	// Live Time Tracker using Svelte 5 Runes
-	let currentTime = $state('');
-	let currentDate = $state('');
+	let mobileMenuOpen = $state(false);
+	let openDropdown = $state<'about' | 'ews' | 'user' | null>(null);
+	let hasScrolled = $state(false);
 
-	// Theme list for DaisyUI
-	const themes = [
-		{ name: 'Emerald (Default)', value: 'emerald' },
-		{ name: 'Corporate (Professional)', value: 'corporate' },
-		{ name: 'Dark Mode', value: 'dark' },
-		{ name: 'Nord (Clean)', value: 'nord' },
-		{ name: 'Synthwave (Vibrant)', value: 'synthwave' },
-		{ name: 'Dracula', value: 'dracula' },
-		{ name: 'Light', value: 'light' }
+	const isHomePage = $derived(page.url.pathname === resolve('/'));
+	const isMangoNav = $derived(isHomePage && !hasScrolled);
+	const hasWarning = $derived(!!peringatanCuacaAktif);
+	const currentUser = $derived(user ?? (page.data?.user as NavUser | null) ?? null);
+	const isPetugas = $derived(currentUser?.role === 'petugas');
+	const displayName = $derived(currentUser?.name || currentUser?.username || 'Akun');
+
+	const navLinks = [
+		{ href: resolve('/#top'), label: 'Home', icon: House, color: 'text-blue-600', reload: true },
+		{ href: resolve('/#hidrologi'), label: 'Hidrologi', icon: Waves, color: 'text-cyan-500' },
+		{ href: resolve('/#hidrometeorologi'), label: 'Hidrometeorologi', icon: Wind, color: 'text-sky-500' },
+		{ href: resolve('/#hidrogeologi'), label: 'Hidrogeologi', icon: Droplets, color: 'text-blue-600' }
 	];
 
-	function updateTime() {
-		const now = new Date();
-		currentTime = now.toLocaleTimeString('id-ID', {
-			hour: '2-digit',
-			minute: '2-digit',
-			second: '2-digit',
-			hour12: false
-		}) + ' WIB';
-		currentDate = now.toLocaleDateString('id-ID', {
-			weekday: 'short',
-			day: 'numeric',
-			month: 'short',
-			year: 'numeric'
-		});
-	}
+	const aboutLinks = [
+		{ href: resolve('/about'), label: 'Portal SIH3 MSBL', icon: Boxes, color: 'text-blue-600' },
+		{ href: resolve('/about/lembaga'), label: 'Lembaga Pengelola', icon: Building2, color: 'text-cyan-600' },
+		{ href: resolve('/about/sekretariat'), label: 'Sekretariat', icon: Contact, color: 'text-emerald-600' }
+	];
 
-	function changeTheme(newTheme: string) {
-		activeTheme = newTheme;
-		if (typeof document !== 'undefined') {
-			document.documentElement.setAttribute('data-theme', newTheme);
-			localStorage.setItem('sih3_theme', newTheme);
-		}
-	}
+	const updateScroll = () => (hasScrolled = isHomePage && window.scrollY > 80);
+	$effect(updateScroll);
+
+	const closeAll = () => {
+		mobileMenuOpen = false;
+		openDropdown = null;
+	};
+
+	const toggleDropdown = (name: 'about' | 'ews' | 'user') => {
+		openDropdown = openDropdown === name ? null : name;
+		if (openDropdown) mobileMenuOpen = false;
+	};
 
 	onMount(() => {
-		updateTime();
-		const interval = setInterval(updateTime, 1000);
-
-		const savedTheme = localStorage.getItem('sih3_theme');
-		if (savedTheme) {
-			changeTheme(savedTheme);
-		}
-
-		return () => clearInterval(interval);
+		const onClick = (e: MouseEvent) => {
+			if (openDropdown && !e.composedPath().some((n) => n instanceof Element && n.hasAttribute('data-nav-dropdown'))) {
+				openDropdown = null;
+			}
+		};
+		const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeAll();
+		document.addEventListener('click', onClick);
+		document.addEventListener('keydown', onKey);
+		return () => {
+			document.removeEventListener('click', onClick);
+			document.removeEventListener('keydown', onKey);
+		};
 	});
+
+	const linkCls = $derived(isMangoNav ? 'text-white hover:bg-white/15' : 'text-gray-800 hover:bg-gray-100');
 </script>
 
-<header class="navbar sticky top-0 z-40 glass-nav border-b border-base-200/60 px-3 lg:px-6 shadow-sm transition-colors duration-200">
-	<!-- Left Section: Mobile Drawer Toggle & Logo -->
-	<div class="flex-1 gap-3">
-		<button
-			type="button"
-			class="btn btn-square btn-ghost lg:hidden text-base-content"
-			onclick={onToggleSidebar}
-			aria-label="Toggle Sidebar Navigation"
-		>
-			<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
-			</svg>
-		</button>
+<svelte:window onscroll={updateScroll} />
 
-		<a href={resolve("/")} class="flex items-center gap-3 group">
-			<div class="w-10 h-10 rounded-xl bg-linear-to-br from-[#002D62] via-[#0D47A1] to-[#FFCC00] p-0.5 shadow-md group-hover:scale-105 transition-transform duration-200">
-				<div class="w-full h-full bg-[#002D62] text-[#FFCC00] rounded-[10px] flex items-center justify-center font-black text-xl shadow-inner">
-					🌊
+<nav class="sticky top-0 z-50 w-full shadow-md backdrop-blur-md transition-colors {isHomePage ? (isMangoNav ? 'bg-[#F7A800]' : 'bg-white') : 'border-b border-gray-200 bg-white/95'}">
+	<div class="flex h-16 w-full items-center justify-between px-4 sm:px-6 lg:px-8">
+		<!-- Desktop Menu -->
+		<div class="hidden w-full items-center md:flex">
+			<div class="flex flex-1 items-center justify-center space-x-1 text-base">
+				{#each navLinks as item (item.href)}
+					{@const Icon = item.icon}
+					<a href={item.href} data-sveltekit-reload={item.reload ? true : undefined} onclick={closeAll} class="inline-flex items-center gap-2 rounded-lg px-3 py-2 transition-colors {linkCls}">
+						<Icon class="size-4 {isMangoNav ? 'text-white' : item.color}" />
+						<span>{item.label}</span>
+					</a>
+				{/each}
+
+				<!-- Dropdown Tentang -->
+				<div class="relative" data-nav-dropdown="about">
+					<button type="button" aria-expanded={openDropdown === 'about'} onclick={() => toggleDropdown('about')} class="inline-flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 transition-colors {linkCls}">
+						<Info class="pointer-events-none size-4 {isMangoNav ? 'text-white' : 'text-blue-600'}" />
+						<span>Tentang</span>
+					</button>
+
+					{#if openDropdown === 'about'}
+						<ul class="absolute left-0 z-[60] mt-2 w-60 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white p-1.5 text-gray-800 shadow-xl">
+							{#each aboutLinks as item (item.href)}
+								{@const Icon = item.icon}
+								<li class="py-0.5">
+									<a href={item.href} onclick={closeAll} class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-gray-100">
+										<Icon class="size-4 {item.color}" />
+										<span>{item.label}</span>
+									</a>
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				</div>
 			</div>
-			<div class="flex flex-col">
-				<div class="flex items-center gap-2">
-					<span class="font-normal text-lg text-blue-950 dark:text-blue-400">
-						SIH3 Wilayah Sungai MSBL
-					</span>
-				</div>
-				<span class="text-[10px] opacity-75 hidden sm:block font-semibold tracking-wide uppercase">
-					WS Musi Sugihan Banyuasin Lemau
-				</span>
-			</div>
-		</a>
-	</div>
 
-	<!-- Center Section: Quick Search Bar (Hidden on Mobile) -->
-	<div class="hidden md:flex flex-1 max-w-xs mx-4">
-		<div class="relative w-full">
-			<input
-				type="text"
-				placeholder="Cari stasiun, sungai, peringatan..."
-				class="input input-sm input-bordered w-full pl-9 pr-4 rounded-lg bg-base-200/50 focus:bg-base-100 focus:input-primary transition-all text-xs"
-			/>
-			<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 absolute left-3 top-2 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-			</svg>
-		</div>
-	</div>
+			<!-- Kanan Desktop: EWS + User -->
+			<div class="flex items-center gap-2">
+				<div class="relative" data-nav-dropdown="ews">
+					<button
+						type="button"
+						aria-expanded={openDropdown === 'ews'}
+						onclick={() => toggleDropdown('ews')}
+						class="inline-flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 transition-colors {hasWarning ? (isMangoNav ? 'animate-pulse bg-white/15 text-white' : 'animate-pulse bg-red-50 text-red-600') : linkCls}"
+					>
+						<Siren class="pointer-events-none size-4 {hasWarning ? (isMangoNav ? 'text-white' : 'text-red-600') : isMangoNav ? 'text-white' : 'text-blue-600'}" />
+						<span class="font-semibold">EWS</span>
+						{#if hasWarning}
+							<span class="inline-flex size-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white">!</span>
+						{/if}
+					</button>
 
-	<!-- Right Section: Realtime Clock, Status Badge, Theme Switcher & Actions -->
-	<div class="flex items-center gap-2 sm:gap-3">
-		<!-- Real-time Clock & Date -->
-		<div class="hidden xl:flex flex-col text-right pr-2 border-r border-base-300">
-			<span class="font-mono text-xs font-bold text-primary tracking-wider">{currentTime}</span>
-			<span class="text-[10px] opacity-70 font-medium">{currentDate}</span>
-		</div>
-
-		<!-- Notifications Dropdown -->
-		<div class="dropdown dropdown-end">
-			<button tabindex="0" class="btn btn-ghost btn-circle btn-sm relative" aria-label="Notifications">
-				<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-				</svg>
-				<span class="badge badge-warning badge-xs absolute top-1 right-1">3</span>
-			</button>
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div tabindex="0" role="region" aria-label="Notifications Panel" class="dropdown-content z-50 card card-compact w-72 sm:w-80 p-2 shadow-xl bg-base-100 border border-base-200 mt-2">
-				<div class="card-body">
-					<div class="flex items-center justify-between border-b border-base-200 pb-2">
-						<span class="font-bold text-sm">Pemberitahuan Peringatan</span>
-						<span class="badge badge-warning badge-sm">3 Baru</span>
-					</div>
-					<div class="space-y-2 py-1 text-xs">
-						<div class="p-2 rounded-lg bg-warning/10 border-l-4 border-warning flex flex-col gap-1">
-							<span class="font-bold text-warning">Peringatan Dini Cuaca BMKG</span>
-							<span class="opacity-80">Hujan lebat disertai angin di Palembang & Ogan Komering.</span>
-							<span class="text-[10px] opacity-60">10 menit yang lalu</span>
+					{#if openDropdown === 'ews'}
+						<div class="absolute right-0 z-[60] mt-3 w-80 rounded-lg border border-gray-200 bg-white p-4 text-gray-800 shadow-xl sm:w-[28rem]">
+							{#if peringatanCuacaAktif}
+								<div class="flex items-start gap-3">
+									<Siren class="mt-1 size-5 shrink-0 text-red-600" />
+									<div class="w-full">
+										<h3 class="mb-1 flex items-center gap-2 text-sm font-bold text-red-700">
+											Peringatan Dini Aktif
+											<span class="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-semibold text-white">BARU</span>
+										</h3>
+										<p class="custom-scrollbar max-h-60 overflow-y-auto text-xs leading-relaxed whitespace-pre-wrap text-gray-700">{peringatanCuacaAktif.teks}</p>
+										<p class="mt-3 mb-0 border-t border-gray-200 pt-2 text-right text-[10px] text-gray-500">
+											Berlaku sejak: {new Date(peringatanCuacaAktif.waktuPeringatan).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}
+										</p>
+									</div>
+								</div>
+							{:else}
+								<div class="flex flex-col items-center gap-1.5 py-4 text-center">
+									<Siren class="size-8 text-gray-300" />
+									<span class="text-sm font-medium text-gray-700">Tidak ada peringatan dini cuaca aktif.</span>
+									<span class="text-xs text-gray-400">Kondisi cuaca terpantau aman.</span>
+								</div>
+							{/if}
 						</div>
-						<div class="p-2 rounded-lg bg-info/10 border-l-4 border-info flex flex-col gap-1">
-							<span class="font-bold text-info">Update Pos TMA Sungai Musi</span>
-							<span class="opacity-80">Status Tinggi Muka Air: Normal (1.85 m).</span>
-							<span class="text-[10px] opacity-60">30 menit yang lalu</span>
-						</div>
-					</div>
+					{/if}
 				</div>
-			</div>
-		</div>
 
-		<!-- Theme Controller Dropdown -->
-		<div class="dropdown dropdown-end">
-			<button tabindex="0" class="btn btn-ghost btn-circle btn-sm" aria-label="Change Theme">
-				<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
-				</svg>
-			</button>
-			<ul tabindex="0" role="menu" class="dropdown-content z-50 menu p-2 shadow-xl bg-base-100 rounded-box w-52 border border-base-200 mt-2">
-				<li class="menu-title text-xs">Pilih Tema UI</li>
-				{#each themes as theme (theme.name)}
-					<li>
+				{#if currentUser}
+					<div class="relative" data-nav-dropdown="user">
 						<button
 							type="button"
-							class="flex justify-between items-center text-xs py-2 {activeTheme === theme.value ? 'active font-bold' : ''}"
-							onclick={() => changeTheme(theme.value)}
+							aria-expanded={openDropdown === 'user'}
+							onclick={() => toggleDropdown('user')}
+							class="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors {isMangoNav ? 'border-white/30 bg-white/15 text-white hover:bg-white/25' : 'border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100'}"
 						>
-							<span>{theme.name}</span>
-							{#if activeTheme === theme.value}
-								<span class="text-primary font-bold">✓</span>
-							{/if}
+							<User class="pointer-events-none size-4 {isMangoNav ? 'text-white' : 'text-blue-600'}" />
+							<span class="max-w-32 truncate">{displayName}</span>
+							<ChevronDown class="pointer-events-none size-3.5 transition-transform {openDropdown === 'user' ? 'rotate-180' : ''}" />
 						</button>
-					</li>
-				{/each}
-			</ul>
+
+						{#if openDropdown === 'user'}
+							<ul class="absolute right-0 z-[60] mt-2 w-56 rounded-lg border border-gray-200 bg-white p-1.5 text-sm text-gray-800 shadow-xl">
+								<li class="border-b border-gray-100 px-3 py-2">
+									<p class="mb-0 truncate text-xs font-bold text-gray-900">{displayName}</p>
+									{#if currentUser.role}
+										<p class="mb-0 text-[11px] text-gray-500 capitalize">{currentUser.role.replace('_', ' ')}</p>
+									{/if}
+								</li>
+								<li class="pt-1">
+									<a href={resolve(isPetugas ? '/m' : '/admin')} onclick={closeAll} class="flex items-center gap-2.5 rounded-md px-3 py-2 font-medium text-gray-700 hover:bg-gray-100">
+										{#if isPetugas}
+											<Database class="size-4 text-blue-600" /><span>Data</span>
+										{:else}
+											<LayoutDashboard class="size-4 text-blue-600" /><span>Admin Panel</span>
+										{/if}
+									</a>
+								</li>
+								<li>
+									<a href={resolve('/profile')} onclick={closeAll} class="flex items-center gap-2.5 rounded-md px-3 py-2 font-medium text-gray-700 hover:bg-gray-100">
+										<UserCircle class="size-4 text-gray-500" /><span>Profile</span>
+									</a>
+								</li>
+								<li class="mt-1 border-t border-gray-100 pt-1">
+									<form method="POST" action="/logout">
+										<button type="submit" class="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-left font-medium text-red-600 hover:bg-red-50">
+											<LogOut class="size-4" /><span>Logout</span>
+										</button>
+									</form>
+								</li>
+							</ul>
+						{/if}
+					</div>
+				{/if}
+			</div>
+		</div>
+
+		<!-- Mobile Header -->
+		<div class="flex w-full items-center justify-between md:hidden">
+			<span class="text-base font-bold {isMangoNav ? 'text-white' : 'text-gray-900'}">SIH3 MSBL</span>
+			<div class="flex items-center gap-2" data-nav-dropdown="ews-mobile">
+				<button
+					type="button"
+					onclick={() => toggleDropdown('ews')}
+					class="flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm {hasWarning ? (isMangoNav ? 'animate-pulse border border-white/30 bg-white/15 font-bold text-white' : 'animate-pulse border border-red-200 bg-red-50 font-bold text-red-700') : isMangoNav ? 'text-white/90' : 'text-gray-700'}"
+				>
+					<Siren class="pointer-events-none size-4 {hasWarning && !isMangoNav ? 'text-red-600' : ''}" />
+					<span>EWS</span>
+					{#if hasWarning}
+						<span class="inline-flex size-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white">!</span>
+					{/if}
+				</button>
+				<button
+					type="button"
+					onclick={() => { mobileMenuOpen = !mobileMenuOpen; if (mobileMenuOpen) openDropdown = null; }}
+					class="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg {isMangoNav ? 'text-white hover:bg-white/15' : 'text-gray-700 hover:bg-gray-100'}"
+					aria-label="Toggle Menu"
+				>
+					{#if mobileMenuOpen}<X class="size-5" />{:else}<Menu class="size-5" />{/if}
+				</button>
+			</div>
 		</div>
 	</div>
-</header>
+
+	<!-- Panel EWS Mobile -->
+	{#if openDropdown === 'ews'}
+		<div data-nav-dropdown="ews-panel-mobile" class="border-t border-gray-200 bg-white px-4 py-3 text-gray-800 shadow-lg md:hidden">
+			{#if peringatanCuacaAktif}
+				<div class="flex items-start gap-3">
+					<Siren class="mt-0.5 size-5 shrink-0 text-red-600" />
+					<div class="w-full">
+						<h3 class="mb-1 flex items-center gap-2 text-sm font-bold text-red-700">
+							Peringatan Dini Aktif <span class="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-semibold text-white">BARU</span>
+						</h3>
+						<p class="custom-scrollbar max-h-48 overflow-y-auto text-xs leading-relaxed whitespace-pre-wrap text-gray-700">{peringatanCuacaAktif.teks}</p>
+					</div>
+				</div>
+			{:else}
+				<div class="flex items-center gap-2 py-2 text-xs text-gray-600">
+					<Siren class="size-4 text-gray-400" />
+					<span>Tidak ada peringatan dini cuaca aktif. Kondisi terpantau aman.</span>
+				</div>
+			{/if}
+		</div>
+	{/if}
+
+	<!-- Mobile Drawer -->
+	{#if mobileMenuOpen}
+		<div class="space-y-1 border-t px-4 py-3 md:hidden {isMangoNav ? 'border-white/20 bg-[#F7A800] text-white' : 'border-gray-200 bg-white text-gray-800'}">
+			{#each navLinks as item (item.href)}
+				{@const Icon = item.icon}
+				<a href={item.href} data-sveltekit-reload={item.reload ? true : undefined} onclick={closeAll} class="flex items-center gap-3 rounded-lg px-3 py-2 {linkCls}">
+					<Icon class="size-5 {isMangoNav ? 'text-white' : item.color}" /><span>{item.label}</span>
+				</a>
+			{/each}
+
+			<div class="border-t pt-2 {isMangoNav ? 'border-white/20' : 'border-gray-200'}">
+				<p class="mb-1 flex items-center gap-3 px-3 py-1.5 text-sm font-semibold {isMangoNav ? 'text-white/90' : 'text-gray-500'}">
+					<Info class="size-5 {isMangoNav ? 'text-white' : 'text-blue-600'}" />Tentang
+				</p>
+				{#each aboutLinks as item (item.href)}
+					{@const Icon = item.icon}
+					<a href={item.href} onclick={closeAll} class="flex items-center gap-3 rounded-lg px-6 py-2 {linkCls}">
+						<Icon class="size-5 {isMangoNav ? 'text-white' : item.color}" /><span>{item.label}</span>
+					</a>
+				{/each}
+			</div>
+
+			{#if currentUser}
+				<div class="border-t pt-2 {isMangoNav ? 'border-white/20' : 'border-gray-200'}">
+					<p class="mb-1 flex items-center gap-3 px-3 py-1.5 text-sm font-semibold {isMangoNav ? 'text-white/90' : 'text-gray-500'}">
+						<User class="size-5 {isMangoNav ? 'text-white' : 'text-blue-600'}" />{displayName}
+					</p>
+					<a href={resolve(isPetugas ? '/m' : '/admin')} onclick={closeAll} class="flex items-center gap-3 rounded-lg px-6 py-2 {linkCls}">
+						{#if isPetugas}
+							<Database class="size-5 {isMangoNav ? 'text-white' : 'text-blue-600'}" /><span>Data</span>
+						{:else}
+							<LayoutDashboard class="size-5 {isMangoNav ? 'text-white' : 'text-blue-600'}" /><span>Admin Panel</span>
+						{/if}
+					</a>
+					<a href={resolve('/profile')} onclick={closeAll} class="flex items-center gap-3 rounded-lg px-6 py-2 {linkCls}">
+						<UserCircle class="size-5 {isMangoNav ? 'text-white' : 'text-gray-600'}" /><span>Profile</span>
+					</a>
+					<form method="POST" action="/logout" class="px-3 pt-1">
+						<button type="submit" class="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left font-medium {isMangoNav ? 'bg-white/15 text-white hover:bg-white/25' : 'text-red-600 hover:bg-red-50'}">
+							<LogOut class="size-5" /><span>Logout</span>
+						</button>
+					</form>
+				</div>
+			{/if}
+		</div>
+	{/if}
+</nav>
+
+<style>
+	.custom-scrollbar::-webkit-scrollbar { width: 4px; }
+	.custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; }
+</style>

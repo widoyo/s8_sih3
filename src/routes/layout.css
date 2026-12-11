@@ -1,23 +1,246 @@
-@import 'tailwindcss';
-@plugin '@tailwindcss/forms';
-@plugin '@tailwindcss/typography';
-@plugin "daisyui";
+@import "tailwindcss";
 
-/* @source "../"; */
+/* Tipografi & Elemen Dasar ala Twitter Bootstrap */
+@layer base {
+  body {
+    @apply text-gray-800 bg-white antialiased leading-normal;
+  }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-	width: 6px;
-	height: 6px;
-}
-::-webkit-scrollbar-track {
-	background: transparent;
-}
-::-webkit-scrollbar-thumb {
-	background: rgba(156, 163, 175, 0.5);
-	border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-	background: rgba(107, 114, 128, 0.8);
+  h1, .h1 {
+    @apply text-3xl md:text-4xl font-semibold tracking-tight leading-tight text-gray-900 mb-2;
+  }
+
+  h2, .h2 {
+    @apply text-2xl md:text-3xl font-semibold tracking-tight leading-tight text-gray-900 mb-2;
+  }
+
+  h3, .h3 {
+    @apply text-xl md:text-2xl font-semibold leading-snug text-gray-900 mb-2;
+  }
+
+  h4, .h4 {
+    @apply text-lg md:text-xl font-semibold leading-snug text-gray-900 mb-2;
+  }
+
+  h5, .h5 {
+    @apply text-base md:text-lg font-semibold leading-normal text-gray-900 mb-2;
+  }
+
+  h6, .h6 {
+    @apply text-sm md:text-base font-semibold leading-normal text-gray-900 mb-2;
+  }
+
+  p {
+    @apply mb-4;
+  }
+
+  small, .small {
+    @apply text-xs;
+  }
 }
 
+/* Komponen Kustom ala Twitter Bootstrap */
+@layer components {
+  .container {
+    @apply w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8;
+  }
+  /* Style Base Button */
+  .btn {
+    @apply inline-flex items-center justify-center font-medium text-sm px-4 py-2 rounded-md transition-all duration-150 ease-in-out cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-65 disabled:pointer-events-none shadow-xs active:scale-[0.98];
+  }
+
+  /* Varian Ukuran Tombol */
+  .btn-sm {
+    @apply text-xs px-3 py-1.5 rounded-md;
+  }
+  .btn-lg {
+    @apply text-base px-5 py-2.5 rounded-lg;
+  }
+  .btn-xs {
+    @apply text-[11px] px-2 py-1 rounded-sm;
+  }
+
+  /* Varian Warna Bootstrap (Primary, Secondary, Success, Danger, Warning, Info, Dark, Light) */
+  .btn-primary {
+    @apply bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800 focus:ring-blue-500 border border-blue-600;
+  }
+  .btn-secondary {
+    @apply bg-gray-600 text-white hover:bg-gray-700 active:bg-gray-800 focus:ring-gray-500 border border-gray-600;
+  }
+  .btn-success {
+    @apply bg-emerald-600 text-white hover:bg-emerald-700 active:bg-emerald-800 focus:ring-emerald-500 border border-emerald-600;
+  }
+  .btn-danger {
+    @apply bg-red-600 text-white hover:bg-red-700 active:bg-red-800 focus:ring-red-500 border border-red-600;
+  }
+  .btn-warning {
+    @apply bg-amber-500 text-slate-950 hover:bg-amber-600 active:bg-amber-700 focus:ring-amber-400 border border-amber-500 font-semibold;
+  }
+  .btn-info {
+    @apply bg-cyan-500 text-white hover:bg-cyan-600 active:bg-cyan-700 focus:ring-cyan-400 border border-cyan-500;
+  }
+  .btn-light {
+    @apply bg-gray-100 text-gray-800 hover:bg-gray-200 active:bg-gray-300 focus:ring-gray-300 border border-gray-300;
+  }
+  .btn-dark {
+    @apply bg-slate-900 text-white hover:bg-slate-800 active:bg-slate-950 focus:ring-slate-700 border border-slate-900;
+  }
+
+  /* Varian Outline Buttons */
+  .btn-outline-primary {
+    @apply bg-transparent text-blue-600 border border-blue-600 hover:bg-blue-600 hover:text-white focus:ring-blue-500;
+  }
+  .btn-outline-secondary {
+    @apply bg-transparent text-gray-600 border border-gray-400 hover:bg-gray-600 hover:text-white focus:ring-gray-400;
+  }
+  .btn-outline-danger {
+    @apply bg-transparent text-red-600 border border-red-600 hover:bg-red-600 hover:text-white focus:ring-red-500;
+  }
+  .btn-outline-success {
+    @apply bg-transparent text-emerald-600 border border-emerald-600 hover:bg-emerald-600 hover:text-white focus:ring-emerald-500;
+  }
+
+  /* Form Input ala Bootstrap */
+  .form-control {
+    @apply w-full px-3 py-2 text-sm text-gray-800 bg-white border border-gray-300 rounded-md transition duration-150 ease-in-out focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none placeholder:text-gray-400 disabled:bg-gray-100 disabled:cursor-not-allowed;
+  }
+
+  /* Badges ala Bootstrap */
+  .badge {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap;
+  }
+  .badge-primary { @apply bg-blue-100 text-blue-800; }
+  .badge-secondary { @apply bg-gray-100 text-gray-800; }
+  .badge-success { @apply bg-emerald-100 text-emerald-800; }
+  .badge-danger { @apply bg-red-100 text-red-800; }
+  .badge-warning { @apply bg-amber-100 text-amber-800; }
+  .badge-info { @apply bg-cyan-100 text-cyan-800; }
+
+  /* Wrapper agar tabel responsif di layar kecil */
+  .table-responsive {
+    @apply w-full overflow-x-auto bg-white rounded-lg border border-gray-200 shadow-xs;
+  }
+
+  /* Base Table (Longgar & Border Abu Tipis) */
+  .table {
+    @apply w-full text-left border-collapse text-sm text-gray-700;
+  }
+
+  .table thead {
+    @apply bg-gray-100/80 text-gray-700 uppercase text-xs font-semibold tracking-wider border-b border-gray-200;
+  }
+
+  .table th {
+    @apply py-3.5 px-4 whitespace-nowrap;
+  }
+
+  .table td {
+    @apply py-3.5 px-4 align-middle border-b border-gray-200/80;
+  }
+
+  /* Hilangkan border bawah pada baris terakhir agar menyatu rapi dengan wrapper */
+  .table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  /* Varian Striped (Baris Belang) */
+  .table-striped tbody tr:nth-child(even) {
+    @apply bg-gray-50/90;
+  }
+
+  /* Varian Hover (Efek Sorot Kursor) */
+  .table-hover tbody tr {
+    @apply transition-colors duration-150;
+  }
+  .table-hover tbody tr:hover {
+    @apply bg-blue-50/50;
+  }
+
+  /* Varian Bordered (Garis Vertikal & Horizontal Tipis di Semua Sel) */
+  .table-bordered th,
+  .table-bordered td {
+    @apply border border-gray-200;
+  }
+
+  /* =========================================
+     MODAL ALA BOOTSTRAP (UNTUK DIPAKAI BERSAMA)
+     ========================================= */
+  .modal-backdrop {
+    @apply fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4;
+  }
+
+  .modal-content {
+    @apply relative m-0 w-full max-w-lg rounded-lg bg-white border border-gray-300 shadow-xl text-gray-800 overflow-hidden;
+  }
+
+  /* Varian ukuran modal opsional */
+  .modal-content.modal-sm { @apply max-w-sm; }
+  .modal-content.modal-lg { @apply max-w-2xl; }
+  .modal-content.modal-xl { @apply max-w-4xl; }
+
+  .modal-header {
+    @apply flex items-center justify-between px-5 py-3.5 bg-gray-50 border-b border-gray-200;
+  }
+
+  .modal-header h2,
+  .modal-header h3 {
+    @apply text-lg font-semibold text-gray-900 mb-0;
+  }
+
+  .btn-close {
+    @apply text-gray-400 hover:text-gray-700 text-2xl leading-none font-bold px-2 py-0.5 rounded-md hover:bg-gray-200/70 transition-colors cursor-pointer bg-transparent border-0;
+  }
+
+  .modal-body {
+    @apply p-5 space-y-4 text-sm max-h-[75vh] overflow-y-auto;
+  }
+
+  .modal-footer,
+  .form-actions {
+    @apply flex items-center justify-end gap-2 px-5 py-3 bg-gray-50 border-t border-gray-200;
+  }
+
+  /* =========================================
+     FORM & INPUT ALA BOOTSTRAP
+     ========================================= */
+  .form-grid {
+    @apply p-5 space-y-4 text-sm;
+  }
+
+  /* Agar .form-actions di dalam .form-grid tetap menempel rapi ke tepi bawah modal */
+  .form-grid .form-actions {
+    @apply -mx-5 -mb-5 mt-5;
+  }
+
+  .form-group {
+    @apply space-y-1;
+  }
+
+  .form-group label {
+    @apply block text-xs font-semibold text-gray-700;
+  }
+
+  /* Terapkan gaya form-control ke input, select, dan textarea di dalam .form-group */
+  .form-group input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  .form-group select,
+  .form-group textarea,
+  .form-control {
+    @apply w-full px-3 py-2 text-sm text-gray-800 bg-white border border-gray-300 rounded-md transition duration-150 ease-in-out focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none placeholder:text-gray-400 disabled:bg-gray-100 disabled:cursor-not-allowed;
+  }
+
+  .form-group small {
+    @apply block text-xs text-gray-500 mt-1;
+  }
+
+  .checkbox-group {
+    @apply pt-2 space-y-2 border-t border-gray-100;
+  }
+
+  .checkbox-group label {
+    @apply flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none font-normal;
+  }
+
+  .checkbox-group input[type="checkbox"] {
+    @apply size-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer;
+  }
+}

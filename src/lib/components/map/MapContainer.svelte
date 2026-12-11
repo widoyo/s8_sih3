@@ -4,31 +4,35 @@
 	import type { Feature, GeoJsonProperties, MultiPolygon, Polygon } from 'geojson';
 	import type { Layer } from 'leaflet';
 
-	interface Props {
-		height?: string;
-		showFilters?: boolean;
-	}
-
-	interface MapStation {
+	export interface MapStation {
 		id: number;
-		station_name: string;
-		location?: string | null;
+		kode?: string | null;
+		nama: string;
+		tipe: 'ARR' | 'AWLR' | 'AWS' | 'GWL';
+		sungai: string | null;
+		lokasi?: string | null;
 		latitude: number;
 		longitude: number;
 		elevasi: number | null;
-		sungai: string | null;
-		station_type: number;
+		alertStatus?: string | null;
+		lastValue?: number | null;
+		unit?: string | null;
 	}
 
-	let { height = '500px', showFilters = true }: Props = $props();
+	interface Props {
+		height?: string;
+		showFilters?: boolean;
+		stations?: MapStation[];
+	}
+
+	let { height = '500px', showFilters = true, stations = [] }: Props = $props();
 
 	let containerElement = $state<HTMLElement | null>(null);
 	let mapElement = $state<HTMLElement | null>(null);
 	let mapInstance = $state<any>(null);
 	let isMapLoaded = $state(false);
 	let isMapActive = $state(false);
-	let stations = $state<MapStation[]>([]);
-	let stationCount = $state({ awlr: 0, arr: 0, aws: 0, cctv: 0 });
+	let stationCount = $state({ awlr: 0, arr: 0, aws: 0, gwl: 0 });
 	let riverNames = $state<string[]>([]);
 	let selectedRiver = $state('');
 	let riverLayerGroups = $state<Record<string, any>>({});
@@ -41,13 +45,12 @@
 	// Tempat menyimpan LayerGroup untuk masing-masing filter
 	let layers = $state<Record<string, any>>({});
 
-	// Overlay Layer Filter States (Svelte 5 Runes)
+	// Overlay Layer Filter States
 	let overlayFilters = $state({
-		tma: true,
-		curahHujan: true,
-		bmkgWarning: true,
-		cctv: true,
-		catEsdm: false,
+		awlr: true,
+		arr: true,
+		aws: true,
+		gwl: true,
 		ws: true
 	});
 
@@ -73,10 +76,10 @@
 
 	function createWsPopup(properties: GeoJsonProperties, dasStations: MapStation[]): HTMLElement {
 		const popup = document.createElement('div');
-		popup.className = 'min-w-56 text-xs';
+		popup.className = 'min-w-56 text-xs text-gray-800';
 
 		const title = document.createElement('strong');
-		title.className = 'mb-2 block text-sm';
+		title.className = 'mb-2 block text-sm text-gray-900';
 		title.textContent =
 			typeof properties?.NAMA_DAS === 'string' ? `DAS ${properties.NAMA_DAS}` : 'Wilayah Sungai';
 		popup.append(title);
@@ -92,7 +95,7 @@
 
 		for (const [key, value] of areaProperties) {
 			const row = document.createElement('div');
-			row.className = 'grid grid-cols-2 gap-2 border-t border-base-200 py-1';
+			row.className = 'grid grid-cols-2 gap-2 border-t border-gray-200 py-1';
 
 			const propertyName = document.createElement('span');
 			propertyName.className = 'font-semibold';
@@ -107,12 +110,13 @@
 		}
 
 		const stationHeading = document.createElement('strong');
-		stationHeading.className = 'mb-2 mt-3 block text-sm';
+		stationHeading.className = 'mb-2 mt-3 block text-sm text-gray-900';
 		stationHeading.textContent = `Pos dalam DAS (${dasStations.length})`;
 		popup.append(stationHeading);
 
 		if (dasStations.length === 0) {
 			const emptyMessage = document.createElement('p');
+			emptyMessage.className = 'text-gray-500';
 			emptyMessage.textContent = 'Tidak ada pos pada DAS ini.';
 			popup.append(emptyMessage);
 			return popup;
@@ -124,9 +128,9 @@
 		table.className = 'w-full border-collapse text-left';
 		const tableHead = document.createElement('thead');
 		const headerRow = document.createElement('tr');
-		for (const header of ['ID Pos', 'Nama Pos', 'Elevasi', 'Nama Sungai (PDA)']) {
+		for (const header of ['Kode / ID', 'Nama Pos', 'Tipe', 'Elevasi', 'Sungai']) {
 			const cell = document.createElement('th');
-			cell.className = 'border-b border-base-300 px-2 py-1 font-semibold';
+			cell.className = 'border-b border-gray-300 px-2 py-1 font-semibold text-gray-700';
 			cell.textContent = header;
 			headerRow.append(cell);
 		}
@@ -136,16 +140,17 @@
 		for (const station of dasStations) {
 			const row = document.createElement('tr');
 			const values = [
-				String(station.id),
-				station.station_name,
+				station.kode || `#${station.id}`,
+				station.nama,
+				station.tipe,
 				typeof station.elevasi === 'number' && Number.isFinite(station.elevasi)
 					? `${station.elevasi} m`
 					: '-',
-				station.station_type === 2 ? station.sungai || '-' : '-'
+				station.sungai || '-'
 			];
 			for (const value of values) {
 				const cell = document.createElement('td');
-				cell.className = 'border-b border-base-200 px-2 py-1 align-top';
+				cell.className = 'border-b border-gray-200 px-2 py-1 align-top';
 				cell.textContent = value;
 				row.append(cell);
 			}
@@ -221,131 +226,119 @@
 				}
 
 				if (mapElement && !mapInstance) {
-					// Default coords for Palembang / South Sumatra
 					const defaultLat = -3.457;
 					const defaultLng = 104.128;
 
-					// Inisialisasi normal terlebih dahulu agar seluruh handler Leaflet terpasang utuh
 					mapInstance = L.map(mapElement, {
 						zoomControl: false
 					}).setView([defaultLat, defaultLng], 7);
 
-					// Langsung kunci interaksi awal sampai user mengklik peta
 					deactivateMap();
-
-					// Aktifkan peta saat user mengklik langsung di badan peta
 					mapInstance.on('click', activateMap);
 
-					// OpenStreetMap Basemap
 					L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-						attribution: '&copy; OpenStreetMap | ATAB API BBWS Sumatera VIII',
+						attribution: '&copy; OpenStreetMap | SIH3 BBWS Sumatera VIII',
 						maxZoom: 18
 					}).addTo(mapInstance);
 
 					L.control.zoom({ position: 'bottomright' }).addTo(mapInstance);
 
-					// 1. Inisialisasi LayerGroup untuk setiap kategori
+					// 1. Inisialisasi LayerGroup untuk setiap kategori sensor & WS
 					const layerGroups = {
-						tma: L.layerGroup(),
-						curahHujan: L.layerGroup(),
-						bmkgWarning: L.layerGroup(),
-						cctv: L.layerGroup(),
-						catEsdm: L.layerGroup(),
+						awlr: L.layerGroup(),
+						arr: L.layerGroup(),
+						aws: L.layerGroup(),
+						gwl: L.layerGroup(),
 						ws: L.layerGroup()
 					};
 
-					// Fetch Live Stations from ATAB API endpoint
-					try {
-						const res = await fetch('/api/hidrologi/stations');
-						const data = await res.json();
-						if (data.success && Array.isArray(data.stations)) {
-							stations = data.stations.filter(
-								(station: MapStation) =>
-									Number.isFinite(station.latitude) && Number.isFinite(station.longitude)
-							);
-							let awlr = 0,
-								arr = 0,
-								aws = 0,
-								cctv = 0;
-							const stationRiverLayers = new Map<string, any>();
-							const stationRiverNames = new Set<string>();
+					// 2. Render marker stasiun dari props `stations` (hasil query tabel `pos`)
+					let awlr = 0;
+					let arr = 0;
+					let aws = 0;
+					let gwl = 0;
+					const stationRiverLayers = new Map<string, any>();
+					const stationRiverNames = new Set<string>();
 
-							stations.forEach((stn) => {
-								if (!stn.latitude || !stn.longitude) return;
+					for (const stn of stations) {
+						if (!Number.isFinite(stn.latitude) || !Number.isFinite(stn.longitude)) continue;
 
-								let iconHtml = '💧';
-								let badgeColor = 'bg-primary text-white';
-								let typeName = 'Pos Duga Air';
-								let targetLayer = layerGroups.tma;
+						let iconHtml = '💧';
+						let badgeColor = 'bg-blue-600 text-white';
+						let typeName = 'Pos Duga Air (AWLR)';
+						let targetLayer = layerGroups.awlr;
 
-								if (stn.station_type === 1) {
-									iconHtml = '🌧️';
-									badgeColor = 'bg-info text-white';
-									typeName = 'Pos Hujan';
-									targetLayer = layerGroups.curahHujan;
-									arr++;
-								} else if (stn.station_type === 2) {
-									iconHtml = '💧';
-									badgeColor = 'bg-blue-600 text-white';
-									typeName = 'Pos Duga Air';
-									const riverName = typeof stn.sungai === 'string' ? stn.sungai.trim() : '';
-									let riverLayer = stationRiverLayers.get(riverName);
-									if (!riverLayer) {
-										riverLayer = L.layerGroup();
-										stationRiverLayers.set(riverName, riverLayer);
-									}
-									targetLayer = riverLayer;
-									if (riverName) stationRiverNames.add(riverName);
-									awlr++;
-								} else if (stn.station_type === 3) {
-									iconHtml = '⛅';
-									badgeColor = 'bg-warning text-black';
-									typeName = 'Pos Klimatologi';
-									targetLayer = layerGroups.bmkgWarning;
-									aws++;
-								} else if (stn.station_type === 4) {
-									iconHtml = '📷';
-									badgeColor = 'bg-purple-600 text-white';
-									typeName = 'CCTV / PTZ';
-									targetLayer = layerGroups.cctv;
-									cctv++;
-								}
-
-								const customIcon = L.divIcon({
-									className: 'custom-div-icon',
-									html: `<div class="w-7 h-7 rounded-full ${badgeColor} flex items-center justify-center font-bold text-xs shadow-lg border-2 border-white transform hover:scale-125 transition-transform">${iconHtml}</div>`,
-									iconSize: [28, 28],
-									iconAnchor: [14, 14]
-								});
-
-								const marker = L.marker([stn.latitude, stn.longitude], {
-									icon: customIcon
-								}).bindPopup(`
-										<div class="p-2 text-xs">
-											<div class="flex items-center gap-1 mb-1">
-												<span class="font-bold text-xs uppercase px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">${typeName}</span>
-											</div>
-											<h4 class="font-black text-sm text-gray-900 mb-1">${stn.station_name}</h4>
-											<p class="text-gray-700"><strong>Sungai:</strong> ${stn.sungai || '-'}</p>
-											<p class="text-gray-700"><strong>Lokasi:</strong> ${stn.location || '-'}</p>
-											<p class="text-gray-600"><strong>Elevasi:</strong> ${stn.elevasi ?? '-'} m</p>
-											<p class="text-[10px] text-gray-400 mt-1">ID Stasiun ATAB: #${stn.id}</p>
-										</div>
-									`);
-								marker.addTo(targetLayer);
-							});
-
-							for (const riverLayer of stationRiverLayers.values()) {
-								layerGroups.tma.addLayer(riverLayer);
+						if (stn.tipe === 'ARR') {
+							iconHtml = '🌧️';
+							badgeColor = 'bg-cyan-500 text-white';
+							typeName = 'Pos Curah Hujan (ARR)';
+							targetLayer = layerGroups.arr;
+							arr++;
+						} else if (stn.tipe === 'AWLR') {
+							iconHtml = '💧';
+							badgeColor = 'bg-blue-600 text-white';
+							typeName = 'Pos Duga Air (AWLR)';
+							const riverName = typeof stn.sungai === 'string' ? stn.sungai.trim() : '';
+							let riverLayer = stationRiverLayers.get(riverName);
+							if (!riverLayer) {
+								riverLayer = L.layerGroup();
+								stationRiverLayers.set(riverName, riverLayer);
 							}
-							riverLayerGroups = Object.fromEntries(stationRiverLayers);
-							riverNames = [...stationRiverNames].sort((a, b) => a.localeCompare(b, 'id'));
-							stationCount = { awlr, arr, aws, cctv };
+							targetLayer = riverLayer;
+							if (riverName) stationRiverNames.add(riverName);
+							awlr++;
+						} else if (stn.tipe === 'AWS') {
+							iconHtml = '⛅';
+							badgeColor = 'bg-amber-500 text-slate-950';
+							typeName = 'Pos Klimatologi (AWS)';
+							targetLayer = layerGroups.aws;
+							aws++;
+						} else if (stn.tipe === 'GWL') {
+							iconHtml = '🪨';
+							badgeColor = 'bg-emerald-600 text-white';
+							typeName = 'Sumur Pantau (GWL)';
+							targetLayer = layerGroups.gwl;
+							gwl++;
 						}
-					} catch (apiErr) {
-						console.warn('API station fetch note:', apiErr);
+
+						const customIcon = L.divIcon({
+							className: 'custom-div-icon',
+							html: `<div class="w-7 h-7 rounded-full ${badgeColor} flex items-center justify-center font-bold text-xs shadow-lg border-2 border-white transform hover:scale-125 transition-transform">${iconHtml}</div>`,
+							iconSize: [28, 28],
+							iconAnchor: [14, 14]
+						});
+
+						const latestReading =
+							typeof stn.lastValue === 'number' && Number.isFinite(stn.lastValue)
+								? `<p class="text-gray-700"><strong>Data Terkini:</strong> ${stn.lastValue} ${stn.unit || ''}</p>`
+								: '';
+
+						const marker = L.marker([stn.latitude, stn.longitude], {
+							icon: customIcon
+						}).bindPopup(`
+							<div class="p-2 text-xs">
+								<div class="flex items-center gap-1 mb-1">
+									<span class="font-bold text-xs uppercase px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">${typeName}</span>
+								</div>
+								<h4 class="font-black text-sm text-gray-900 mb-1">${stn.nama}</h4>
+								${latestReading}
+								<p class="text-gray-700"><strong>Sungai:</strong> ${stn.sungai || '-'}</p>
+								<p class="text-gray-700"><strong>Lokasi:</strong> ${stn.lokasi || '-'}</p>
+								<p class="text-gray-600"><strong>Elevasi:</strong> ${stn.elevasi ?? '-'} m</p>
+								<p class="text-[10px] text-gray-400 mt-1">Kode Pos: ${stn.kode || `#${stn.id}`}</p>
+							</div>
+						`);
+						marker.addTo(targetLayer);
 					}
 
+					for (const riverLayer of stationRiverLayers.values()) {
+						layerGroups.awlr.addLayer(riverLayer);
+					}
+					riverLayerGroups = Object.fromEntries(stationRiverLayers);
+					riverNames = [...stationRiverNames].sort((a, b) => a.localeCompare(b, 'id'));
+					stationCount = { awlr, arr, aws, gwl };
+
+					// 3. Muat poligon Wilayah Sungai / DAS
 					try {
 						const res = await fetch('/api/map/ws');
 						if (!res.ok) {
@@ -434,7 +427,7 @@
 		};
 	});
 
-	// 3. Svelte 5 Effect untuk reaktivitas filter layer
+	// Efek reaktivitas filter layer
 	$effect(() => {
 		if (!mapInstance) return;
 		Object.entries(overlayFilters).forEach(([key, isEnabled]) => {
@@ -454,17 +447,17 @@
 	});
 
 	$effect(() => {
-		const tmaLayer = layers.tma;
-		if (!tmaLayer) return;
+		const awlrLayer = layers.awlr;
+		if (!awlrLayer) return;
 
 		for (const [riverName, riverLayer] of Object.entries(riverLayerGroups)) {
 			const shouldShow = !selectedRiver || riverName === selectedRiver;
-			const isVisible = tmaLayer.hasLayer(riverLayer);
+			const isVisible = awlrLayer.hasLayer(riverLayer);
 
 			if (shouldShow && !isVisible) {
-				tmaLayer.addLayer(riverLayer);
+				awlrLayer.addLayer(riverLayer);
 			} else if (!shouldShow && isVisible) {
-				tmaLayer.removeLayer(riverLayer);
+				awlrLayer.removeLayer(riverLayer);
 			}
 		}
 	});
@@ -491,17 +484,17 @@
 	onmouseleave={deactivateMap}
 	role="region"
 	aria-label="Peta Geospasial SIH3"
-	class="relative w-full rounded-2xl border border-base-300 bg-base-200 shadow-md"
+	class="relative w-full rounded-2xl border border-gray-300 bg-gray-100 shadow-md"
 >
 	<!-- Top Overlay Bar: Filter Layer Controls -->
 	{#if showFilters}
 		<div
-			class="absolute top-3 right-3 left-3 z-[1000] flex flex-wrap items-center justify-end gap-2 rounded-xl border border-base-200 bg-base-100/95 p-2.5 text-xs shadow-sm"
+			class="absolute top-3 right-3 left-3 z-[1000] flex flex-wrap items-center justify-end gap-2 rounded-xl border border-gray-200 bg-white/95 p-2.5 text-xs shadow-sm"
 		>
-			<div class="flex items-center gap-2 font-bold text-base-content">
+			<div class="flex items-center gap-2 font-bold text-gray-800">
 				<svg
 					xmlns="http://www.w3.org/2000/svg"
-					class="pointer-events-none h-4 w-4 text-primary"
+					class="pointer-events-none h-4 w-4 text-blue-600"
 					fill="none"
 					viewBox="0 0 24 24"
 					stroke="currentColor"
@@ -520,7 +513,7 @@
 			<div class="relative" data-map-dropdown="type">
 				<button
 					type="button"
-					class="btn cursor-pointer gap-2 bg-base-100 text-base-content btn-sm"
+					class="btn btn-sm cursor-pointer gap-2 border border-gray-300 bg-white text-gray-800 hover:bg-gray-50"
 					aria-expanded={activeDropdown === 'type'}
 					onclick={() => toggleDropdown('type')}
 				>
@@ -545,47 +538,47 @@
 					<div
 						role="group"
 						aria-label="Filter layer peta"
-						class="absolute right-0 z-[1010] mt-2 flex w-64 flex-col gap-1 rounded-xl border border-base-200 bg-base-100 p-2 text-base-content shadow-xl"
+						class="absolute right-0 z-[1010] mt-2 flex w-64 flex-col gap-1 rounded-xl border border-gray-200 bg-white p-2 text-gray-800 shadow-xl"
 					>
 						<label
-							class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-base-200"
+							class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-gray-100"
 						>
 							<input
 								type="checkbox"
-								bind:checked={overlayFilters.tma}
-								class="checkbox checkbox-xs checkbox-primary"
+								bind:checked={overlayFilters.awlr}
+								class="size-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
 							/>
-							<span class="font-medium">Pos Duga Air ({stationCount.awlr || 7})</span>
+							<span class="font-medium">Pos Duga Air / AWLR ({stationCount.awlr})</span>
 						</label>
 						<label
-							class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-base-200"
+							class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-gray-100"
 						>
 							<input
 								type="checkbox"
-								bind:checked={overlayFilters.curahHujan}
-								class="checkbox checkbox-xs checkbox-info"
+								bind:checked={overlayFilters.arr}
+								class="size-4 rounded border-gray-300 text-cyan-600 focus:ring-cyan-500"
 							/>
-							<span class="font-medium">Pos Curah Hujan ({stationCount.arr || 2})</span>
+							<span class="font-medium">Pos Curah Hujan / ARR ({stationCount.arr})</span>
 						</label>
 						<label
-							class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-base-200"
+							class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-gray-100"
 						>
 							<input
 								type="checkbox"
-								bind:checked={overlayFilters.bmkgWarning}
-								class="checkbox checkbox-xs checkbox-warning"
+								bind:checked={overlayFilters.aws}
+								class="size-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
 							/>
-							<span class="font-medium">Pos Klimatologi ({stationCount.aws || 1})</span>
+							<span class="font-medium">Pos Klimatologi / AWS ({stationCount.aws})</span>
 						</label>
 						<label
-							class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-base-200"
+							class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-gray-100"
 						>
 							<input
 								type="checkbox"
-								bind:checked={overlayFilters.cctv}
-								class="checkbox checkbox-xs checkbox-accent"
+								bind:checked={overlayFilters.gwl}
+								class="size-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
 							/>
-							<span class="font-medium">CCTV ({stationCount.cctv || 1})</span>
+							<span class="font-medium">Sumur Pantau / GWL ({stationCount.gwl})</span>
 						</label>
 					</div>
 				{/if}
@@ -595,7 +588,7 @@
 			<div class="relative" data-map-dropdown="river">
 				<button
 					type="button"
-					class="btn cursor-pointer gap-2 bg-base-100 text-base-content btn-sm"
+					class="btn btn-sm cursor-pointer gap-2 border border-gray-300 bg-white text-gray-800 hover:bg-gray-50"
 					disabled={riverNames.length === 0}
 					aria-expanded={activeDropdown === 'river'}
 					onclick={() => toggleDropdown('river')}
@@ -621,11 +614,11 @@
 					<div
 						role="group"
 						aria-label="Pilih sungai"
-						class="absolute right-0 z-[1010] mt-2 flex max-h-64 w-64 flex-col gap-1 overflow-y-auto rounded-xl border border-base-200 bg-base-100 p-2 text-base-content shadow-xl"
+						class="absolute right-0 z-[1010] mt-2 flex max-h-64 w-64 flex-col gap-1 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2 text-gray-800 shadow-xl"
 					>
 						<button
 							type="button"
-							class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
+							class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-gray-800 hover:bg-gray-100"
 							onclick={() => {
 								selectedRiver = '';
 								activeDropdown = null;
@@ -636,7 +629,7 @@
 						{#each riverNames as riverName (riverName)}
 							<button
 								type="button"
-								class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
+								class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-gray-800 hover:bg-gray-100"
 								onclick={() => {
 									selectedRiver = riverName;
 									activeDropdown = null;
@@ -653,7 +646,7 @@
 			<div class="relative" data-map-dropdown="das">
 				<button
 					type="button"
-					class="btn cursor-pointer gap-2 bg-base-100 text-base-content btn-sm"
+					class="btn btn-sm cursor-pointer gap-2 border border-gray-300 bg-white text-gray-800 hover:bg-gray-50"
 					disabled={dasNames.length === 0}
 					aria-expanded={activeDropdown === 'das'}
 					onclick={() => toggleDropdown('das')}
@@ -681,11 +674,11 @@
 					<div
 						role="group"
 						aria-label="Pilih DAS"
-						class="absolute right-0 z-[1010] mt-2 flex max-h-64 w-64 flex-col gap-1 overflow-y-auto rounded-xl border border-base-200 bg-base-100 p-2 text-base-content shadow-xl"
+						class="absolute right-0 z-[1010] mt-2 flex max-h-64 w-64 flex-col gap-1 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2 text-gray-800 shadow-xl"
 					>
 						<button
 							type="button"
-							class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
+							class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-gray-800 hover:bg-gray-100"
 							onclick={() => {
 								selectedDas = '';
 								activeDropdown = null;
@@ -696,7 +689,7 @@
 						{#each dasNames as dasName (dasName)}
 							<button
 								type="button"
-								class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-base-content hover:bg-base-200"
+								class="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-gray-800 hover:bg-gray-100"
 								onclick={() => {
 									selectedDas = dasName;
 									activeDropdown = null;
@@ -720,11 +713,11 @@
 				<button
 					type="button"
 					onclick={activateMap}
-					class="pointer-events-auto flex cursor-pointer items-center gap-2 rounded-full border border-base-300 bg-base-100/95 px-4 py-2 text-xs font-semibold text-base-content shadow-lg transition hover:scale-105 hover:bg-base-100"
+					class="pointer-events-auto flex cursor-pointer touch-manipulation items-center gap-2 rounded-full border border-gray-300 bg-white/95 px-4 py-2 text-xs font-semibold text-gray-800 shadow-lg transition hover:scale-105 hover:bg-white"
 				>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
-						class="h-4 w-4 text-primary"
+						class="pointer-events-none h-4 w-4 text-blue-600"
 						fill="none"
 						viewBox="0 0 24 24"
 						stroke="currentColor"
@@ -744,7 +737,7 @@
 				<button
 					type="button"
 					onclick={deactivateMap}
-					class="btn gap-1.5 rounded-full border border-base-300 bg-base-100/95 text-xs text-base-content shadow-md btn-xs hover:bg-base-200"
+					class="btn btn-xs cursor-pointer touch-manipulation gap-1.5 rounded-full border border-gray-300 bg-white/95 text-xs text-gray-800 shadow-md hover:bg-gray-100"
 				>
 					<span>🔒 Kunci Peta</span>
 				</button>
@@ -760,9 +753,11 @@
 		class="z-10 w-full overflow-hidden rounded-2xl"
 	>
 		{#if !isMapLoaded}
-			<div class="flex h-full w-full flex-col items-center justify-center gap-3 bg-base-200">
-				<span class="loading loading-md loading-spinner text-primary"></span>
-				<span class="text-xs opacity-70">Memuat Peta Geospasial ATAB...</span>
+			<div class="flex h-full w-full flex-col items-center justify-center gap-3 bg-gray-100">
+				<span
+					class="size-6 animate-spin rounded-full border-2 border-blue-600 border-t-transparent"
+				></span>
+				<span class="text-xs text-gray-500">Memuat Peta Geospasial SIH3...</span>
 			</div>
 		{/if}
 	</div>

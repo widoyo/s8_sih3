@@ -1,20 +1,14 @@
 import { db } from './index'; // Sesuaikan path ke koneksi database Drizzle Anda
-import { lembagas, users } from './schema';
-import { scryptSync, randomBytes } from 'node:crypto';
+import { lembaga, user } from './schema';
+import { hashPassword } from '../auth'; // Pastikan path ini sesuai dengan lokasi file auth.ts
 
-// Fungsi pembantu sederhana untuk membuat password hash (scrypt)
-function hashPassword(password: string): string {
-	const salt = randomBytes(16).toString('hex');
-	const hashedPassword = scryptSync(password, salt, 64).toString('hex');
-	return `${salt}:${hashedPassword}`;
-}
 
 async function seed() {
 	console.log('🌱 Memulai proses seeding...');
 
 	// 1. Seed Data Lembaga
 	const [lembagaA] = await db
-		.insert(lembagas)
+		.insert(lembaga)
 		.values({
 			nama: 'Balai Besar Wilayah Sungai Sumatera VIII',
 			alamat: 'Jl. Sukarno Hatta No. 12',
@@ -25,7 +19,7 @@ async function seed() {
 		})
 		.returning();
 	const [lembagaB] = await db
-		.insert(lembagas)
+		.insert(lembaga)
 		.values({
 			nama: 'Dinas Pengelola Sumber Daya Air Prov Sumatera Selatan',
 			alamat: 'Jl. Pemuda No. 12',
@@ -39,23 +33,20 @@ async function seed() {
 	console.log('✅ Data Lembaga berhasil dibuat.');
 
 	// 2. Seed Data Users
-	await db.insert(users).values([
+	await db.insert(user).values([
 		{
 			username: 'superadmin',
 			passwordHash: hashPassword('Admin123'),
-			role: 'SUPER_ADMIN',
 			lembagaId: null // Super Admin tidak terikat lembaga khusus
 		},
         {
             username: 'admin_bbwss8',
             passwordHash: hashPassword('Admin123'),
-            role: 'TENANT_ADMIN',
             lembagaId: lembagaA.id // Terhubung ke lembaga yang baru dibuat
         },
 		{
 			username: 'admin_dpsda',
 			passwordHash: hashPassword('Tenant123'),
-			role: 'TENANT_ADMIN',
 			lembagaId: lembagaB.id // Terhubung ke lembaga yang baru dibuat
 		}
 	]);

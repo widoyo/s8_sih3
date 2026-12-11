@@ -2,9 +2,12 @@
 	import { onMount } from 'svelte';
 	import type { FeatureCollection, GeoJsonProperties } from 'geojson';
 
+	let containerElement = $state<HTMLDivElement | null>(null);
 	let mapElement = $state<HTMLDivElement | null>(null);
+	let mapInstance = $state<import('leaflet').Map | null>(null);
 	let mapError = $state('');
 	let loading = $state(true);
+	let isMapActive = $state(false);
 	let featureCount = $state(0);
 
 	function calculateRingAreaKm2(ring: GeoJSON.Position[]): number {
@@ -81,9 +84,40 @@
 		return popup;
 	}
 
+	function activateMap() {
+		if (!mapInstance || isMapActive) return;
+		isMapActive = true;
+		mapInstance.scrollWheelZoom?.enable();
+		mapInstance.dragging?.enable();
+		mapInstance.touchZoom?.enable();
+		if (mapElement) {
+			mapElement.style.cursor = 'grab';
+		}
+	}
+
+	function deactivateMap() {
+		if (!mapInstance) return;
+		isMapActive = false;
+		mapInstance.scrollWheelZoom?.disable();
+		mapInstance.dragging?.disable();
+		mapInstance.touchZoom?.disable();
+		if (mapElement) {
+			mapElement.style.cursor = 'pointer';
+		}
+	}
+
 	onMount(() => {
 		let disposed = false;
 		let map: import('leaflet').Map | undefined;
+
+		const handleDocumentClick = (event: MouseEvent) => {
+			const path = event.composedPath();
+			if (isMapActive && containerElement && !path.includes(containerElement)) {
+				deactivateMap();
+			}
+		};
+
+		document.addEventListener('click', handleDocumentClick);
 
 		async function loadMap() {
 			try {
@@ -108,7 +142,16 @@
 					document.head.appendChild(link);
 				}
 
+				// Inisialisasi normal terlebih dahulu agar handler internal Leaflet terpasang utuh
 				map = L.map(mapElement, { zoomControl: false });
+				mapInstance = map;
+
+				// Kunci interaksi awal sampai user mengklik peta
+				deactivateMap();
+
+				// Aktifkan peta saat user mengklik area peta
+				map.on('click', activateMap);
+
 				L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
 					attribution: '&copy; OpenStreetMap contributors',
 					maxZoom: 18
@@ -134,6 +177,7 @@
 						layer.bindPopup(createPopup(feature.properties, calculateAreaKm2(feature.geometry)));
 						if (layer instanceof L.Path) {
 							layer.on('click', () => {
+								activateMap();
 								selectedLayer?.setStyle(defaultStyle);
 								selectedLayer = layer;
 								selectedLayer.setStyle(selectedStyle);
@@ -155,6 +199,7 @@
 			} catch (cause) {
 				console.error('Gagal menampilkan peta hidrogeologi:', cause);
 				map?.remove();
+				mapInstance = null;
 				mapError = 'Peta hidrogeologi gagal dimuat. Silakan muat ulang halaman.';
 				loading = false;
 			}
@@ -164,7 +209,11 @@
 
 		return () => {
 			disposed = true;
-			map?.remove();
+			document.removeEventListener('click', handleDocumentClick);
+			if (map) {
+				map.off('click', activateMap);
+				map.remove();
+			}
 		};
 	});
 </script>
@@ -181,15 +230,64 @@
 	{#if mapError}
 		<div class="alert text-sm alert-error">{mapError}</div>
 	{:else}
-		<div class="relative">
+		<div
+			bind:this={containerElement}
+			onmouseleave={deactivateMap}
+			role="region"
+			aria-label="Kontainer Peta Cekungan Air Tanah"
+			class="relative"
+		>
+			<!-- Indikator & Kontrol Interaksi Peta (Ramah Safari Desktop & iOS) -->
+			{#if !loading}
+				{#if !isMapActive}
+					<div
+						class="pointer-events-none absolute inset-x-0 bottom-5 z-[900] flex justify-center px-4"
+					>
+						<button
+							type="button"
+							onclick={activateMap}
+							class="pointer-events-auto flex cursor-pointer touch-manipulation items-center gap-2 rounded-full border border-base-300 bg-base-100/95 px-4 py-2 text-xs font-semibold text-base-content shadow-lg transition hover:scale-105 hover:bg-base-100"
+						>
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								class="pointer-events-none h-4 w-4 text-primary"
+								fill="none"
+								viewBox="0 0 24 24"
+								stroke="currentColor"
+							>
+								<path
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									stroke-width="2"
+									d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"
+								/>
+							</svg>
+							<span>Klik peta untuk mengaktifkan zoom & geser</span>
+						</button>
+					</div>
+				{:else}
+					<div class="absolute bottom-5 left-3 z-[900]">
+						<button
+							type="button"
+							onclick={deactivateMap}
+							class="btn cursor-pointer touch-manipulation gap-1.5 rounded-full border border-base-300 bg-base-100/95 text-xs text-base-content shadow-md btn-xs hover:bg-base-200"
+						>
+							<span>🔒 Kunci Peta</span>
+						</button>
+					</div>
+				{/if}
+			{/if}
+
+			<!-- Map Canvas Element: class statis agar tidak menimpa class .leaflet-container -->
 			<div
 				bind:this={mapElement}
-				class="h-[65vh] min-h-96 w-full rounded-lg bg-base-200"
+				class="h-[65vh] min-h-96 w-full overflow-hidden rounded-lg bg-base-200"
 				aria-label="Peta Cekungan Air Tanah wilayah Sumatera Selatan"
 			></div>
+
 			{#if loading}
 				<div
-					class="absolute inset-0 flex h-[65vh] min-h-96 items-center justify-center rounded-lg bg-base-200/80"
+					class="absolute inset-0 z-[950] flex h-[65vh] min-h-96 items-center justify-center rounded-lg bg-base-200/80"
 				>
 					<span class="loading loading-lg loading-spinner text-primary" aria-label="Memuat peta"
 					></span>
