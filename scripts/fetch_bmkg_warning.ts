@@ -4,30 +4,79 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { bmkgWarnings } from '../src/lib/server/db/schema';
 
-const BMKG_WARNING_URL =
-	process.env.BMKG_WARNING_URL ?? 'https://api-apps.bmkg.go.id/api/warningcuaca';
+const RSS_URL =
+	process.env.BMKG_WARNING_URL ?? 'https://www.bmkg.go.id/alerts/nowcast/id/rss.xml';
 const TARGET_REGION_KEYWORD = 'sumatera selatan';
 
-interface BmkgWarningItem {
-	ID_Kode?: string;
-	Date_sent?: string;
-	expired?: string;
-	headline?: string;
-	description?: string;
-	timezone?: string;
-	infografis?: string;
-	text?: string;
+const MONTH_MAP: Record<string, number> = {
+	january: 0,
+	januari: 0,
+	february: 1,
+	februari: 1,
+	march: 2,
+	maret: 2,
+	april: 3,
+	may: 4,
+	mei: 4,
+	june: 5,
+	juni: 5,
+	july: 6,
+	juli: 6,
+	august: 7,
+	agustus: 7,
+	september: 8,
+	october: 9,
+	oktober: 9,
+	november: 10,
+	december: 11,
+	desember: 11
+};
+
+const TZ_OFFSET_MAP: Record<string, string> = {
+	WIB: '+07:00',
+	WITA: '+08:00',
+	WIT: '+09:00'
+};
+
+interface RssWarningItem {
+	guid: string;
+	title: string;
+	description: string;
+	link: string;
+	pubDate: string;
 }
 
-function extractRegion(headline: string): string {
-	const cleaned = headline
+function decodeXmlEntities(str: string): string {
+	return str
+		.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+		.replace(/&amp;/g, '&')
+		.replace(/&lt;/g, '<')
+		.replace(/&gt;/g, '>')
+		.replace(/&quot;/g, '"')
+		.replace(/&apos;/g, "'")
+		.replace(/\s+/g, ' ')
+		.trim();
+}
+
+function extractTag(block: string, tagName: string): string {
+	const regex = new RegExp(`<${tagName}[^>]*>([\\s\\S]*?)<\\/${tagName}>`, 'i');
+	const match = block.match(regex);
+	return match ? decodeXmlEntities(match[1]) : '';
+}
+
+function extractRegion(title: string): string {
+	const provMatch = title.match(/\bdi\s+(.+)$/i);
+	if (provMatch?.[1]) {
+		return provMatch[1].trim();
+	}
+	const cleaned = title
 		.replace(/^(UPDATE\s+)?Peringatan Dini Cuaca\s+(Wilayah\s+)?/i, '')
 		.trim();
 	return cleaned || 'Sumatera Selatan';
 }
 
-function determineSeverity(headline: string, description: string): 'Waspada' | 'Siaga' | 'Awas' {
-	const text = `${headline} ${description}`.toLowerCase();
+function determineSeverity(title: string, description: string): 'Waspada' | 'Siaga' | 'Awas' {
+	const text = `${title} ${description}`.toLowerCase();
 	if (text.includes('awas') || text.includes('ekstrem') || text.includes('sangat lebat')) {
 		return 'Awas';
 	}
@@ -35,7 +84,8 @@ function determineSeverity(headline: string, description: string): 'Waspada' | '
 		text.includes('siaga') ||
 		text.includes('lebat') ||
 		text.includes('angin kencang') ||
-		text.includes('kilat/petir')
+		text.includes('kilat/petir') ||
+		text.includes('petir')
 	) {
 		return 'Siaga';
 	}
@@ -43,10 +93,10 @@ function determineSeverity(headline: string, description: string): 'Waspada' | '
 }
 
 function determineCategory(
-	headline: string,
+	title: string,
 	description: string
 ): 'Cuaca Ekstrem' | 'Gelombang Tinggi' | 'Banjir' {
-	const text = `${headline} ${description}`.toLowerCase();
+	const text = `${title} ${description}`.toLowerCase();
 	if (text.includes('gelombang') || text.includes('maritim') || text.includes('laut')) {
 		return 'Gelombang Tinggi';
 	}
@@ -56,41 +106,85 @@ function determineCategory(
 	return 'Cuaca Ekstrem';
 }
 
-function extractIssuedAt(item: BmkgWarningItem): string {
-	if (item.Date_sent && item.Date_sent.trim() !== '') {
-		return item.Date_sent.trim();
-	}
+/**
+ * Parsing waktu berakhir dari pola deskripsi RSS BMKG:
+ * contoh: "berlangsung hingga 12 December 2026, 08:00 WIB"
+ */
+function parseExpiresAt(description: string): Date | null {
+	const match = description.match(
+		/hingga\s+(\d{1,2})\s+([A-Za-z]+)\s+(\d{4}),?\s+(\d{2})[:.](\d{2})\s*(WIB|WITA|WIT)?/i
+	);
+	if (!match) return null;
 
-	const desc = item.description ?? '';
-	const match = desc.match(/tgl\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})\s+pkl\.?\s+(\d{2}[:.]\d{2})/i);
-	if (match) {
-		return `${match[1]} ${match[2].replace('.', ':')}`;
-	}
+	const day = String(Number(match[1])).padStart(2, '0');
+	const monthIdx = MONTH_MAP[match[2].toLowerCase()];
+	const year = match[3];
+	const hour = match[4];
+	const minute = match[5];
+	const tzKey = (match[6] ?? 'WIB').toUpperCase();
+	const offset = TZ_OFFSET_MAP[tzKey] ?? '+07:00';
 
-	return new Date().toISOString();
+	if (monthIdx === undefined) return null;
+
+	const month = String(monthIdx + 1).padStart(2, '0');
+	const parsed = new Date(`${year}-${month}-${day}T${hour}:${minute}:00${offset}`);
+	return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-async function fetchBmkgWarnings(): Promise<BmkgWarningItem[]> {
-	const response = await fetch(BMKG_WARNING_URL, {
+function parseIssuedAt(pubDateStr: string): Date {
+	if (pubDateStr) {
+		const parsed = new Date(pubDateStr);
+		if (!Number.isNaN(parsed.getTime())) {
+			return parsed;
+		}
+	}
+	return new Date();
+}
+
+function parseRssItems(xml: string): RssWarningItem[] {
+	const items: RssWarningItem[] = [];
+	const itemMatches = xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi);
+
+	for (const match of itemMatches) {
+		const block = match[1];
+		const title = extractTag(block, 'title');
+		const link = extractTag(block, 'link');
+		const description = extractTag(block, 'description');
+		const guid = extractTag(block, 'guid') || link;
+		const pubDate = extractTag(block, 'pubDate');
+
+		if (!title) continue;
+
+		items.push({
+			guid,
+			title,
+			description,
+			link,
+			pubDate
+		});
+	}
+
+	return items;
+}
+
+async function fetchBmkgRss(): Promise<RssWarningItem[]> {
+	const response = await fetch(RSS_URL, {
 		headers: {
-			Accept: 'application/json',
-			'User-Agent': 'SIH3-Bot/1.0'
+			Accept: 'application/rss+xml, application/xml, text/xml',
+			'User-Agent': 'SIH3-MSBL-Bot/1.0'
 		}
 	});
 
 	if (!response.ok) {
-		throw new Error(`Gagal mengambil data BMKG: HTTP ${response.status} ${response.statusText}`);
+		throw new Error(`Gagal mengambil RSS BMKG: HTTP ${response.status} ${response.statusText}`);
 	}
 
-	const payload = await response.json();
-	if (Array.isArray(payload)) {
-		return payload;
-	}
-	if (payload && Array.isArray(payload.data)) {
-		return payload.data;
+	const xmlText = await response.text();
+	if (!xmlText.includes('<rss') && !xmlText.includes('<channel>')) {
+		throw new Error('Respons BMKG bukan format RSS XML yang valid.');
 	}
 
-	throw new Error('Format respons API BMKG tidak sesuai (bukan array)');
+	return parseRssItems(xmlText);
 }
 
 async function main() {
@@ -98,36 +192,35 @@ async function main() {
 		throw new Error('Environment variable DATABASE_URL belum diatur.');
 	}
 
-	// max: 1 cocok untuk standalone CLI/cron script agar koneksi ringan dan cepat ditutup
 	const client = postgres(process.env.DATABASE_URL, { max: 1 });
 	const db = drizzle(client);
 
 	try {
-		console.log(`[BMKG] Mengambil data peringatan dini dari ${BMKG_WARNING_URL}...`);
-		const rawWarnings = await fetchBmkgWarnings();
+		console.log(`[BMKG] Mengambil feed RSS peringatan dini dari ${RSS_URL}...`);
+		const allWarnings = await fetchBmkgRss();
 
-		const sumselItems = rawWarnings.filter(
-			(item): item is BmkgWarningItem & { headline: string } =>
-				typeof item.headline === 'string' &&
-				item.headline.toLowerCase().includes(TARGET_REGION_KEYWORD)
+		const sumselWarnings = allWarnings.filter((item) =>
+			item.title.toLowerCase().includes(TARGET_REGION_KEYWORD)
 		);
 
-		if (sumselItems.length === 0) {
-			console.log('[BMKG] Tidak ada peringatan dini baru/aktif untuk Sumatera Selatan.');
+		if (sumselWarnings.length === 0) {
+			console.log(
+				`[BMKG] Tidak ada peringatan dini aktif untuk Sumatera Selatan (total nasional: ${allWarnings.length}).`
+			);
 			return;
 		}
 
 		let insertedCount = 0;
 		let updatedCount = 0;
 
-		for (const item of sumselItems) {
-			const title = item.headline.trim();
-			const description = item.description?.trim() || null;
-			const issuedAt = extractIssuedAt(item);
-			const expiresAt = item.expired?.trim() || null;
+		for (const item of sumselWarnings) {
+			const title = item.title;
+			const description = item.description || null;
 			const region = extractRegion(title);
-			const severity = determineSeverity(title, description ?? '');
-			const category = determineCategory(title, description ?? '');
+			const severity = determineSeverity(title, item.description);
+			const category = determineCategory(title, item.description);
+			const issuedAt = parseIssuedAt(item.pubDate);
+			const expiresAt = parseExpiresAt(item.description);
 
 			const existing = await db
 				.select({ id: bmkgWarnings.id })
